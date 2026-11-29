@@ -1,5 +1,5 @@
 {
-  "name": "get-restricted-messages",
+  "name": "telegram-bots",
   "main": "cloudflare-worker.js",
   "compatibility_date": "2026-11-29",
   "workers_dev": false,
@@ -9,7 +9,7 @@
   "observability": { "enabled": true },
   "containers": [
     {
-      "class_name": "TelegramRunner",
+      "name": "telegram-bots",
       "scheduling_policy": "durable_object",
       "images": { "base": { "dockerfile": "./Dockerfile" } },
       "observability": { "enabled": true }
@@ -19,6 +19,10 @@
     "bindings": [{ "name": "TELEGRAM_RUNNER", "class_name": "TelegramRunner" }]
   },
   "exports": {
-    "TelegramRunner": { "type": "durable-object", "storage": "sqlite" }
+    "TelegramRunner": {
+      "type": "durable-object",
+      "storage": "sqlite",
+      "container": "telegram-bots"
+    }
   }
 }

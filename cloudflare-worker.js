@@ -1,6 +1,6 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import {
-  KHOJI_DATABASE_HOST, handleKhojiDatabase, initializeKhojiStorage, khojiStorageStage,
+  KHOJI_DATABASE_HOST, handleKhojiDatabase, initializeKhojiStorage, khojiStats, khojiStorageStage,
   migrateKhojiStorage, setKhojiStorageStage,
 } from "./khoji-storage.js";
 
@@ -81,6 +81,8 @@ export class TelegramRunner extends DurableObject {
         const token = crypto.randomUUID();
         settings.KHOJI_DURABLE_DATABASE_URL = `http://${KHOJI_DATABASE_HOST}`;
         settings.KHOJI_DURABLE_DATABASE_TOKEN = token;
+        const stats = khojiStats(sql);
+        console.log(`Khoji durable stats at container start: ${stats.total_users} users, ${stats.total_downloads} downloads`);
       }
 
       if (!previousPlacementStopped) {
