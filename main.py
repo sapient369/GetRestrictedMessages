@@ -1,8 +1,10 @@
 # GetRestrictedMessagesBot by @xditya
 import asyncio
 import logging
+import os
 import re
 import struct
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 from urllib.parse import parse_qsl, urlsplit
@@ -148,6 +150,8 @@ def is_private_request(event):
 async def run(api_id, api_hash, session, users):
     client = TelegramClient(session, api_id, api_hash, sequential_updates=False)
     media_slots = asyncio.Semaphore(MAX_MEDIA_TRANSFERS)
+    ready_directory = os.getenv("BOT_READY_DIRECTORY")
+    ready = Path(ready_directory) / "restricted" if ready_directory else None
 
     async def handle_link(event):
         await on_new_link(event, media_slots)
@@ -159,8 +163,12 @@ async def run(api_id, api_hash, session, users):
         if account is None:
             raise SystemExit("SESSION is no longer authorized. Generate a new one with sessiongen.py.")
         log.info("Client started as %d.", account.id)
+        if ready:
+            ready.touch()
         await client.run_until_disconnected()
     finally:
+        if ready:
+            ready.unlink(missing_ok=True)
         await client.disconnect()
 
 
