@@ -1,6 +1,15 @@
 import { DurableObject } from "cloudflare:workers";
 
+const RUNNER_NAME = "singleton";
+const PREVIOUS_PLACEMENT_STOPPED = "previousPlacementStopped";
+
 export class TelegramRunner extends DurableObject {
+  async stopContainer() {
+    const container = this.ctx.container;
+    if (!container) throw new Error("Container binding missing");
+    if (container.running) await container.destroy();
+  }
+
   async ensureRunning() {
     const container = this.ctx.container;
     if (!container) throw new Error("Container binding missing");
@@ -13,11 +22,21 @@ export class TelegramRunner extends DurableObject {
         settings[key] = value;
       }
 
-      container.start({
-        image: container.images.base,
-        instance: "basic",
-        enableInternet: true,
-        env: settings,
+      await this.ctx.blockConcurrencyWhile(async () => {
+        if (!await this.ctx.storage.get(PREVIOUS_PLACEMENT_STOPPED)) {
+          // Stop the original placement before reusing its Telegram session.
+          await this.env.TELEGRAM_RUNNER.getByName(RUNNER_NAME).stopContainer();
+          await this.ctx.storage.put(PREVIOUS_PLACEMENT_STOPPED, true);
+        }
+
+        if (!container.running) {
+          container.start({
+            image: container.images.base,
+            instance: "basic",
+            enableInternet: true,
+            env: settings,
+          });
+        }
       });
     }
 
@@ -27,6 +46,7 @@ export class TelegramRunner extends DurableObject {
 
 export default {
   async scheduled(_controller, env) {
-    await env.TELEGRAM_RUNNER.getByName("singleton").ensureRunning();
+    const europe = env.TELEGRAM_RUNNER.jurisdiction("eu");
+    await europe.getByName(RUNNER_NAME, { locationHint: "weur" }).ensureRunning();
   },
 };
