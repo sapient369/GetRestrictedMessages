@@ -13,8 +13,14 @@ export class TelegramRunner extends DurableObject {
   async ensureRunning() {
     const container = this.ctx.container;
     if (!container) throw new Error("Container binding missing");
+    const image = container.images.base;
+    if (!image) throw new Error("Telegram container image missing");
 
-    if (!container.running) {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const runningImage = container.running ? (await container.inspect())?.image : undefined;
+      const imageChanged = runningImage && runningImage !== image;
+      if (container.running && !imageChanged) return;
+
       const settings = {};
       for (const key of ["API_ID", "API_HASH", "SESSION", "AUTHS"]) {
         const value = this.env[key];
@@ -22,23 +28,21 @@ export class TelegramRunner extends DurableObject {
         settings[key] = value;
       }
 
-      await this.ctx.blockConcurrencyWhile(async () => {
-        if (!await this.ctx.storage.get(PREVIOUS_PLACEMENT_STOPPED)) {
-          // Stop the original placement before reusing its Telegram session.
-          await this.env.TELEGRAM_RUNNER.getByName(RUNNER_NAME).stopContainer();
-          await this.ctx.storage.put(PREVIOUS_PLACEMENT_STOPPED, true);
-        }
+      if (!await this.ctx.storage.get(PREVIOUS_PLACEMENT_STOPPED)) {
+        // Stop the original placement before reusing its Telegram session.
+        await this.env.TELEGRAM_RUNNER.getByName(RUNNER_NAME).stopContainer();
+        await this.ctx.storage.put(PREVIOUS_PLACEMENT_STOPPED, true);
+      }
 
-        if (!container.running) {
-          container.start({
-            image: container.images.base,
-            instance: "basic",
-            enableInternet: true,
-            env: settings,
-          });
-        }
+      if (imageChanged && container.running) await container.destroy();
+      container.start({
+        image,
+        instance: "basic",
+        enableInternet: true,
+        env: settings,
       });
-    }
+      console.log("Requested Telegram container start with the configured image.");
+    });
 
     await container.setInactivityTimeout(10 * 60 * 1000);
   }
