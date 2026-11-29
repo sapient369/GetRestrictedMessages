@@ -1,0 +1,23 @@
+{
+  "name": "get-restricted-messages",
+  "main": "cloudflare-worker.js",
+  "compatibility_date": "2026-11-29",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true },
+  "containers": [
+    {
+      "class_name": "TelegramRunner",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile" } },
+      "observability": { "enabled": true }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "TELEGRAM_RUNNER", "class_name": "TelegramRunner" }]
+  },
+  "exports": {
+    "TelegramRunner": { "type": "durable-object", "storage": "sqlite" }
+  }
+}
