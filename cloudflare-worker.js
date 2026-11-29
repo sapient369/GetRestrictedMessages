@@ -6,7 +6,7 @@ import {
 
 const RUNNER_NAME = "singleton";
 const PREVIOUS_PLACEMENT_STOPPED = "previousPlacementStopped";
-const INSTANCE_RESOURCES = { vcpu: 0.25, memoryMib: 256, diskMb: 4000 };
+const INSTANCE_RESOURCES = { vcpu: 0.25, memoryMib: 512, diskMb: 4000 };
 const RESOURCE_LABEL = JSON.stringify(INSTANCE_RESOURCES);
 
 export class KhojiDatabaseGateway extends WorkerEntrypoint {
