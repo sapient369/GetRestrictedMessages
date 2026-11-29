@@ -1,11 +1,35 @@
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+import {
+  KHOJI_DATABASE_HOST, handleKhojiDatabase, initializeKhojiStorage, khojiStorageStage,
+  migrateKhojiStorage, setKhojiStorageStage,
+} from "./khoji-storage.js";
 
 const RUNNER_NAME = "singleton";
 const PREVIOUS_PLACEMENT_STOPPED = "previousPlacementStopped";
 const INSTANCE_RESOURCES = { vcpu: 0.25, memoryMib: 256, diskMb: 4000 };
 const RESOURCE_LABEL = JSON.stringify(INSTANCE_RESOURCES);
 
+export class KhojiDatabaseGateway extends WorkerEntrypoint {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const { id, token } = this.ctx.props;
+    if (url.hostname !== KHOJI_DATABASE_HOST || request.method !== "POST" ||
+      request.headers.get("Authorization") !== `Bearer ${token}`) {
+      return new Response(null, { status: 404 });
+    }
+    const args = await request.json();
+    if (!args || typeof args !== "object" || Array.isArray(args)) return new Response(null, { status: 400 });
+    const europe = this.env.TELEGRAM_RUNNER.jurisdiction("eu");
+    const { status, result } = await europe.get(europe.idFromString(id)).khojiDatabase(url.pathname, args);
+    return Response.json(result ?? {}, { status });
+  }
+}
+
 export class TelegramRunner extends DurableObject {
+  khojiDatabase(operation, args) {
+    return handleKhojiDatabase(this.ctx.storage.sql, operation, args);
+  }
+
   async stopContainer() {
     const container = this.ctx.container;
     if (!container) throw new Error("Container binding missing");
@@ -38,13 +62,39 @@ export class TelegramRunner extends DurableObject {
         if (this.env[key]) settings[key] = this.env[key];
       }
 
-      if (!await this.ctx.storage.get(PREVIOUS_PLACEMENT_STOPPED)) {
+      const previousPlacementStopped = await this.ctx.storage.get(PREVIOUS_PLACEMENT_STOPPED);
+      const needsKhojiDatabase = settings.KHOJI_BOT_TOKEN && !(settings.KHOJI_SUPABASE_URL && settings.KHOJI_SUPABASE_KEY);
+      let replacedForMigration = false;
+      if (needsKhojiDatabase) {
+        const sql = this.ctx.storage.sql;
+        initializeKhojiStorage(sql);
+        const stage = khojiStorageStage(sql);
+        if (stage !== "ready") {
+          if (needsRestart && container.running) {
+            await migrateKhojiStorage(container, this.ctx.storage);
+            replacedForMigration = true;
+          } else if (!stage && previousPlacementStopped) {
+            throw new Error("Khoji migration paused: live SQLite source is unavailable");
+          }
+          setKhojiStorageStage(sql, "ready");
+        }
+        const token = crypto.randomUUID();
+        settings.KHOJI_DURABLE_DATABASE_URL = `http://${KHOJI_DATABASE_HOST}`;
+        settings.KHOJI_DURABLE_DATABASE_TOKEN = token;
+      }
+
+      if (!previousPlacementStopped) {
         // Stop the original placement before reusing its Telegram session.
         await this.env.TELEGRAM_RUNNER.getByName(RUNNER_NAME).stopContainer();
         await this.ctx.storage.put(PREVIOUS_PLACEMENT_STOPPED, true);
       }
 
-      if (needsRestart && container.running) await container.destroy();
+      if (needsRestart && !replacedForMigration && container.running) await container.destroy();
+      if (needsKhojiDatabase) {
+        await container.interceptOutboundHttp(KHOJI_DATABASE_HOST, this.ctx.exports.KhojiDatabaseGateway({
+          props: { id: this.ctx.id.toString(), token: settings.KHOJI_DURABLE_DATABASE_TOKEN },
+        }));
+      }
       container.start({
         image,
         instance: INSTANCE_RESOURCES,
