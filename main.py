@@ -4,6 +4,7 @@ import logging
 import re
 import struct
 from tempfile import TemporaryDirectory
+from time import monotonic
 from urllib.parse import parse_qsl, urlsplit
 
 from decouple import config
@@ -11,6 +12,8 @@ from telethon import TelegramClient, errors, events, types
 from telethon.sessions import StringSession
 
 log = logging.getLogger(__name__)
+MAX_MEDIA_TRANSFERS = 3
+VIDEO_UPLOAD_PART_SIZE_KB = 512
 POST_PATH = re.compile(
     r"/(?:c/(?P<channel>[1-9][0-9]{0,18})|(?:s/)?(?P<username>[A-Za-z][A-Za-z0-9_]*))"
     r"/(?:(?P<topic>[1-9][0-9]{0,9})/)?(?P<post>[1-9][0-9]{0,9})/?"
@@ -65,7 +68,7 @@ def parse_link(text):
     return match["username"], int(match["post"])
 
 
-async def copy_message(event, message):
+async def copy_message(event, message, media_slots):
     # raw_text and entities preserve literal Markdown and caption formatting.
     has_preview = isinstance(message.media, types.MessageMediaWebPage)
 
@@ -78,8 +81,9 @@ async def copy_message(event, message):
                 attribute for attribute in video.attributes
                 if isinstance(attribute, types.DocumentAttributeVideo)
             ]
-        await event.client.send_message(
-            event.chat_id, message.raw_text or "", file=file, attributes=attributes,
+            file = await event.client.upload_file(file, part_size_kb=VIDEO_UPLOAD_PART_SIZE_KB)
+        await event.reply(
+            message.raw_text or "", file=file, attributes=attributes,
             formatting_entities=message.entities or [], parse_mode=None, link_preview=has_preview,
         )
 
@@ -90,22 +94,30 @@ async def copy_message(event, message):
             await event.reply("Message has no text or media.")
         return
 
-    progress = await event.reply("Please wait, downloading media...")
-    try:
-        with TemporaryDirectory() as directory:
-            file = await message.download_media(file=directory)
-            if file or message.raw_text:
-                await send(file)
-            else:
-                await event.reply("This media type cannot be copied.")
-    finally:
+    async with media_slots:
+        progress = await event.reply("Please wait, transferring media...")
         try:
-            await progress.delete()
-        except (errors.RPCError, OSError):
-            log.warning("Could not clear the download status.", exc_info=True)
+            with TemporaryDirectory() as directory:
+                started_at = monotonic()
+                file = await message.download_media(file=directory)
+                downloaded_at = monotonic()
+                if file or message.raw_text:
+                    await send(file)
+                else:
+                    await event.reply("This media type cannot be copied.")
+            if file:
+                log.info(
+                    "Media sent and temporary file removed (download %.2fs, upload/send/cleanup %.2fs).",
+                    downloaded_at - started_at, monotonic() - downloaded_at,
+                )
+        finally:
+            try:
+                await progress.delete()
+            except (errors.RPCError, OSError):
+                log.warning("Could not clear the transfer status.", exc_info=True)
 
 
-async def on_new_link(event):
+async def on_new_link(event, media_slots):
     try:
         link = parse_link(event.raw_text)
     except ValueError as exc:
@@ -120,20 +132,27 @@ async def on_new_link(event):
         message = await event.client.get_messages(source, ids=post)
         if not message:
             return await event.reply("Message not found.")
-        await copy_message(event, message)
-    except (ValueError, errors.RPCError, OSError):
+        await copy_message(event, message, media_slots)
+    except (ValueError, errors.RPCError, OSError, RuntimeError):
         log.warning("Message request failed.", exc_info=True)
         await event.reply("Could not retrieve or send this message. Check the link and account access.")
 
 
 def is_private_request(event):
-    # An outgoing DM is a command only in the account's own Saved Messages.
-    return event.is_private and (not event.out or event.chat_id == event.sender_id)
+    # Saved Messages also receives the client's own replies, including copied links.
+    return event.is_private and (
+        not event.out or (event.chat_id == event.sender_id and not event.is_reply)
+    )
 
 
 async def run(api_id, api_hash, session, users):
-    client = TelegramClient(session, api_id, api_hash)
-    client.add_event_handler(on_new_link, events.NewMessage(from_users=users, func=is_private_request))
+    client = TelegramClient(session, api_id, api_hash, sequential_updates=False)
+    media_slots = asyncio.Semaphore(MAX_MEDIA_TRANSFERS)
+
+    async def handle_link(event):
+        await on_new_link(event, media_slots)
+
+    client.add_event_handler(handle_link, events.NewMessage(from_users=users, func=is_private_request))
     try:
         await client.connect()
         account = await client.get_me()
