@@ -2,6 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 
 const RUNNER_NAME = "singleton";
 const PREVIOUS_PLACEMENT_STOPPED = "previousPlacementStopped";
+const INSTANCE_RESOURCES = { vcpu: 0.25, memoryMib: 256, diskMb: 4000 };
+const RESOURCE_LABEL = JSON.stringify(INSTANCE_RESOURCES);
 
 export class TelegramRunner extends DurableObject {
   async stopContainer() {
@@ -17,9 +19,11 @@ export class TelegramRunner extends DurableObject {
     if (!image) throw new Error("Telegram container image missing");
 
     await this.ctx.blockConcurrencyWhile(async () => {
-      const runningImage = container.running ? (await container.inspect())?.image : undefined;
-      const imageChanged = runningImage && runningImage !== image;
-      if (container.running && !imageChanged) return;
+      const running = container.running ? await container.inspect() : null;
+      const needsRestart = running?.image && (
+        running.image !== image || running.labels?.resources !== RESOURCE_LABEL
+      );
+      if (container.running && !needsRestart) return;
 
       const settings = {};
       for (const key of ["API_ID", "API_HASH", "SESSION", "AUTHS"]) {
@@ -34,14 +38,15 @@ export class TelegramRunner extends DurableObject {
         await this.ctx.storage.put(PREVIOUS_PLACEMENT_STOPPED, true);
       }
 
-      if (imageChanged && container.running) await container.destroy();
+      if (needsRestart && container.running) await container.destroy();
       container.start({
         image,
-        instance: "basic",
+        instance: INSTANCE_RESOURCES,
+        labels: { resources: RESOURCE_LABEL },
         enableInternet: true,
         env: settings,
       });
-      console.log("Requested Telegram container start with the configured image.");
+      console.log("Requested Telegram container start with resources", RESOURCE_LABEL);
     });
 
     await container.setInactivityTimeout(10 * 60 * 1000);
