@@ -114,14 +114,19 @@ export class TelegramRunner extends DurableObject {
   async logBotReadiness(container) {
     try {
       const command = "for name in restricted khoji; do " +
-        "if test -f /tmp/telegram-bot-status/$name; then echo $name; fi; done";
+        "if test -f /tmp/telegram-bot-status/$name; then echo $name; fi; done; " +
+        "if test -s /tmp/telegram-bot-status/khoji-api; then cat /tmp/telegram-bot-status/khoji-api; fi";
       const process = await container.exec(["/bin/sh", "-c", command], { signal: AbortSignal.timeout(5000) });
       const { stdout, exitCode } = await process.output();
       if (exitCode !== 0) return;
-      const names = new TextDecoder().decode(stdout).split(/\s+/);
+      const output = new TextDecoder().decode(stdout).trim();
+      const names = output.split("\n");
       const status = `GetRestrictedMessages ready=${names.includes("restricted")}; Khoji ready=${names.includes("khoji")}`;
       if (status !== this.lastBotReadiness) console.log(status);
       this.lastBotReadiness = status;
+      const api = names.find(line => /^(GetChatMember|SendMessage|SendChatAction|SendVideo|SendPhoto) (pending|[A-Za-z]+ \d+\.\d{2}s)$/.test(line));
+      if (api && api !== this.lastKhojiApi) console.log(`Khoji Telegram API: ${api}`);
+      this.lastKhojiApi = api;
     } catch {
       // A new instance may still be booting.
     }

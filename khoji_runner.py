@@ -2,7 +2,9 @@ import asyncio
 import logging
 import os
 import sys
+from contextlib import suppress
 from pathlib import Path
+from time import monotonic
 
 
 async def main():
@@ -17,9 +19,43 @@ async def main():
 
     sys.path.insert(0, str(Path(__file__).with_name("khoji")))
     from bot import bot, dp, init_db
+    from handlers import media
     from services.database import get_stats
 
     ready = Path(os.environ["BOT_READY_DIRECTORY"]) / "khoji"
+    api_status = ready.with_name("khoji-api")
+    api_status.unlink(missing_ok=True)
+    media_slot = asyncio.Semaphore(1)
+
+    def record_api_status(status):
+        with suppress(OSError):
+            api_status.write_text(status, encoding="ascii")
+
+    @media.router.message.middleware()
+    async def limit_media_jobs(handler, message, data):
+        async with media_slot:
+            return await handler(message, data)
+
+    @bot.session.middleware()
+    async def monitor_telegram_request(make_request, bot, method):
+        name = type(method).__name__
+        if name not in {"GetChatMember", "SendMessage", "SendChatAction", "SendVideo", "SendPhoto"}:
+            return await make_request(bot, method)
+
+        started = monotonic()
+        record_api_status(f"{name} pending")
+        outcome = "OK"
+        try:
+            if name in {"GetChatMember", "SendMessage", "SendChatAction"}:
+                async with asyncio.timeout(12):
+                    return await make_request(bot, method)
+            return await make_request(bot, method)
+        except (Exception, asyncio.CancelledError) as error:
+            outcome = type(error).__name__
+            raise
+        finally:
+            record_api_status(f"{name} {outcome} {monotonic() - started:.2f}s")
+
     init_db()
     if os.environ.get("DURABLE_DATABASE_URL"):
         stats = get_stats()
@@ -31,7 +67,8 @@ async def main():
         ready.touch()
         logging.info("Khoji connected to Telegram and can poll for updates.")
         try:
-            await dp.start_polling(bot, handle_as_tasks=False, close_bot_session=False)
+            await dp.start_polling(bot, tasks_concurrency_limit=4, tasks_shutdown_timeout=8,
+                                   close_bot_session=False)
         finally:
             ready.unlink(missing_ok=True)
 
