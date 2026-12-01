@@ -6,9 +6,6 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from main import parse_link
-
-
 APP = Path(__file__).resolve().parent
 KHOJI = APP / "khoji"
 READY = Path("/tmp/telegram-bot-status")
@@ -37,7 +34,9 @@ def test_khoji_database():
                  stats["total_users"], stats["total_downloads"])
 
 
-def run_smoke_tests():
+def check_image():
+    from main import parse_link
+
     for command in ("ffmpeg", "ffprobe", "node"):
         subprocess.run([command, "-version" if command != "node" else "--version"],
                        check=True, stdout=subprocess.DEVNULL, timeout=30)
@@ -50,7 +49,6 @@ def run_smoke_tests():
             [sys.executable, "-m", "unittest", "discover", "-s", str(KHOJI / "tests")],
             cwd=directory, env=test_environment, check=True, timeout=180,
         )
-    test_khoji_database()
 
 
 def start_telegram():
@@ -64,9 +62,13 @@ def start_telegram():
 
 def main():
     logging.basicConfig(level=logging.INFO)
+    if sys.argv[1:] == ["--check-image"]:
+        check_image()
+        return
+
     mode = os.environ.get("LIXEV_MODE", "smoke")
     if mode == "smoke":
-        run_smoke_tests()
+        test_khoji_database()
         bots = None
     elif mode == "telegram":
         bots = start_telegram()

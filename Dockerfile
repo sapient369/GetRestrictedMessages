@@ -12,5 +12,6 @@ ADD https://github.com/sapient369/unbox-bot.git#refs/heads/cloudflare-source /ap
 RUN pip install --no-cache-dir -r requirements.txt -r /app/khoji/requirements.txt cryptg==0.6.1
 COPY main.py start-bots.sh khoji_runner.py lixev_runner.py ./
 USER 10001
+RUN python -u /app/lixev_runner.py --check-image
 EXPOSE 10000
 ENTRYPOINT ["/usr/bin/tini", "-g", "--", "python", "-u", "/app/lixev_runner.py"]
