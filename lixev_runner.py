@@ -4,6 +4,7 @@ import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from main import parse_link
 
@@ -43,8 +44,12 @@ def run_smoke_tests():
     if parse_link("https://t.me/testchannel/10") != ("testchannel", 10):
         raise RuntimeError("GetRestrictedMessages link parser failed its smoke test.")
     logging.info("GetRestrictedMessages link parser and media binaries passed.")
-    subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"],
-                   cwd=KHOJI, check=True, timeout=180)
+    with TemporaryDirectory(prefix="khoji-smoke-") as directory:
+        test_environment = {**os.environ, "PYTHONPATH": str(KHOJI)}
+        subprocess.run(
+            [sys.executable, "-m", "unittest", "discover", "-s", str(KHOJI / "tests")],
+            cwd=directory, env=test_environment, check=True, timeout=180,
+        )
     test_khoji_database()
 
 
