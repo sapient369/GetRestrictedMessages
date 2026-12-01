@@ -11,7 +11,7 @@ KHOJI = APP / "khoji"
 READY = Path("/tmp/telegram-bot-status")
 
 
-def test_khoji_database():
+def test_khoji_database(*, seed=False):
     path = os.environ.get("KHOJI_DATABASE_PATH")
     if not path and not os.environ.get("KHOJI_POSTGRES_URL"):
         logging.info("Skipped persistent stats check: test database is not connected yet.")
@@ -24,12 +24,12 @@ def test_khoji_database():
 
     init_db()
     stats = get_stats()
-    if os.environ.get("KHOJI_SEED_TEST_STATS") == "1" and stats["total_users"] == 0:
+    if seed and stats["total_users"] == 0:
         add_user(10001, "lixev_test")
         increment_download(10001)
         increment_download(10001)
         stats = get_stats()
-    if (stats["total_users"], stats["total_downloads"]) != (1, 2):
+    if seed and (stats["total_users"], stats["total_downloads"]) != (1, 2):
         raise RuntimeError("Persistent Khoji test stats must contain 1 user and 2 downloads.")
     logging.info("Persistent Khoji stats: %d user, %d downloads",
                  stats["total_users"], stats["total_downloads"])
@@ -72,6 +72,12 @@ def main():
         os.environ.setdefault("KHOJI_POSTGRES_URL", postgres_url)
 
     mode = os.environ.get("LIXEV_MODE", "smoke")
+    if sys.argv[1:] == ["--seed-test-stats"]:
+        if mode != "smoke" or not os.environ.get("KHOJI_POSTGRES_URL"):
+            raise RuntimeError("A connected PostgreSQL smoke-test deployment is required.")
+        test_khoji_database(seed=True)
+        return
+
     if mode == "smoke":
         test_khoji_database()
         bots = None
