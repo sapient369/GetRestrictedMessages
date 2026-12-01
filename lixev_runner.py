@@ -13,11 +13,12 @@ READY = Path("/tmp/telegram-bot-status")
 
 def test_khoji_database():
     path = os.environ.get("KHOJI_DATABASE_PATH")
-    if not path:
-        logging.info("Skipped persistent stats check: KHOJI_DATABASE_PATH is not set.")
+    if not path and not os.environ.get("KHOJI_POSTGRES_URL"):
+        logging.info("Skipped persistent stats check: test database is not connected yet.")
         return
 
-    os.environ["DATABASE_PATH"] = path
+    if path:
+        os.environ["DATABASE_PATH"] = path
     sys.path.insert(0, str(KHOJI))
     from services.database import add_user, get_stats, increment_download, init_db
 
@@ -55,8 +56,8 @@ def start_telegram():
     for name in ("API_ID", "API_HASH", "SESSION", "AUTHS", "KHOJI_BOT_TOKEN"):
         if not os.environ.get(name):
             raise RuntimeError(f"Set the separate test credential {name}.")
-    if not os.environ.get("KHOJI_DATABASE_PATH"):
-        raise RuntimeError("Set KHOJI_DATABASE_PATH to a persistent test disk.")
+    if not (os.environ.get("KHOJI_DATABASE_PATH") or os.environ.get("KHOJI_POSTGRES_URL")):
+        raise RuntimeError("Connect a persistent test database for Khoji.")
     return subprocess.Popen(["/bin/bash", str(APP / "start-bots.sh")])
 
 
@@ -65,6 +66,10 @@ def main():
     if sys.argv[1:] == ["--check-image"]:
         check_image()
         return
+
+    postgres_url = os.environ.get("KHOJI_POSTGRES_DATABASE_URL")
+    if postgres_url:
+        os.environ.setdefault("KHOJI_POSTGRES_URL", postgres_url)
 
     mode = os.environ.get("LIXEV_MODE", "smoke")
     if mode == "smoke":
