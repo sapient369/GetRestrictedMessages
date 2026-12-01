@@ -11,7 +11,7 @@ async def main():
     for name in (
         "BOT_TOKEN", "ADMIN_ID", "RAPIDAPI_KEY", "RAPIDAPI_FALLBACK_KEY",
         "YOINKU_API_KEY", "SUPABASE_URL", "SUPABASE_KEY",
-        "DURABLE_DATABASE_URL", "DURABLE_DATABASE_TOKEN",
+        "DURABLE_DATABASE_URL", "DURABLE_DATABASE_TOKEN", "DATABASE_PATH",
     ):
         value = os.environ.pop(f"KHOJI_{name}", None)
         if value:

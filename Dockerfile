@@ -10,6 +10,7 @@ WORKDIR /app
 COPY requirements.txt .
 ADD https://github.com/sapient369/unbox-bot.git#refs/heads/cloudflare-source /app/khoji
 RUN pip install --no-cache-dir -r requirements.txt -r /app/khoji/requirements.txt cryptg==0.6.1
-COPY main.py start-bots.sh khoji_runner.py ./
+COPY main.py start-bots.sh khoji_runner.py lixev_runner.py ./
 USER 10001
-ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/bin/bash", "/app/start-bots.sh"]
+EXPOSE 10000
+ENTRYPOINT ["/usr/bin/tini", "-g", "--", "python", "-u", "/app/lixev_runner.py"]
