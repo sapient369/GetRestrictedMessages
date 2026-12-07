@@ -55,3 +55,14 @@ For support, use the GitHub discussions tab, or join the support chat on telegra
 
 - [@xditya](https://xditya.me)
 
+
+
+## Replit deployment
+
+Import the `codex/replit-production` branch into a dedicated Replit project and
+publish it as a Reserved VM background worker. Use the build and run commands
+from `.replit`. Set `API_ID`, `API_HASH`, `SESSION`, and `AUTHS` in Publishing
+Secrets. Stop the previous instance before publishing with the same Telegram
+session. Check the production logs for `Client started` after deployment.
+
+Khoji is deployed separately from [unbox-bot](https://github.com/sapient369/unbox-bot/tree/codex/replit-production#replit-deployment).
