@@ -8,7 +8,7 @@ source_dir="$build_dir/khoji"
 venv="$build_dir/venv"
 
 if [[ ${1:-} == build ]]; then
-    khoji_revision=7dc5290d67bdbc2853679e53a852997807db4953
+    khoji_revision=1cab7f7da79e588b83e5b7467b3778d4e0b19897
     mkdir -p "$build_dir"
     git init -q "$source_dir"
     git -C "$source_dir" fetch --depth 1 https://github.com/sapient369/unbox-bot.git "$khoji_revision"
