@@ -61,7 +61,7 @@ For support, use the GitHub discussions tab, or join the support chat on telegra
 
 Import the `codex/replit-production` branch into one Replit project. Publish it
 as a Reserved VM background worker with the commands from `.replit`. The
-build pins [Khoji's separate GitHub repo](https://github.com/sapient369/unbox-bot/tree/f4486fc1497f8727acfd4d444ddf9b68e368c5c2)
+build pins [Khoji's separate GitHub repo](https://github.com/sapient369/unbox-bot/tree/6810d57d738adb604daf688074ede970ea0be589)
 and the run command supervises both bot processes.
 
 Set `API_ID`, `API_HASH`, `SESSION`, and `AUTHS` for GetRestrictedMessages. Set
