@@ -20,7 +20,7 @@ async def main():
     sys.path.insert(0, str(Path(__file__).with_name("khoji")))
     from bot import bot, dp, init_db
     from handlers import media
-    from services.database import get_stats
+    from services.database import get_stats, init_media_cache
 
     ready = Path(os.environ["BOT_READY_DIRECTORY"]) / "khoji"
     api_status = ready.with_name("khoji-api")
@@ -57,6 +57,7 @@ async def main():
             record_api_status(f"{name} {outcome} {monotonic() - started:.2f}s")
 
     init_db()
+    init_media_cache()
     if os.environ.get("DURABLE_DATABASE_URL"):
         stats = get_stats()
         logging.info("Khoji durable stats at startup: %s users, %s downloads",
