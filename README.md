@@ -72,6 +72,7 @@ existing YouTube fallback. Use Replit Publishing Secrets for these values.
 > [!IMPORTANT]
 > Khoji keeps its stats and Telegram file cache in the Cloudflare Durable
 > Object. When moving to another Replit account, reuse that Cloudflare URL
-> and token in Publishing Secrets. Stop both old pollers before starting this
-> deployment. Confirm `Client started` and `Khoji connected to Telegram` appear
+> and token in Publishing Secrets. First publish with Telegram polling paused.
+> After verifying Cloudflare connectivity and stopping both old pollers,
+> set `REPLIT_START_BOTS=1` in Publishing Secrets and republish. Confirm `Client started` and `Khoji connected to Telegram` appear
 > in the production logs, and compare Khoji's startup stats.
