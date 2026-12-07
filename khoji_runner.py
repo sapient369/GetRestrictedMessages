@@ -17,7 +17,8 @@ async def main():
         if value:
             os.environ[name] = value
 
-    sys.path.insert(0, str(Path(__file__).with_name("khoji")))
+    source = os.environ.get("KHOJI_SOURCE_DIR", Path(__file__).with_name("khoji"))
+    sys.path.insert(0, str(source))
     from bot import bot, dp, init_db
     from handlers import media
     from services.database import get_stats, init_media_cache

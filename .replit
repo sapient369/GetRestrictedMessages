@@ -3,6 +3,6 @@ channel = "stable-25_05"
 
 [deployment]
 deploymentTarget = "gce"
-build = ["bash", "-euc", "uv venv --allow-existing --python python3.13 .venv; uv pip install --python .venv/bin/python -r requirements.txt cryptg==0.6.1"]
-run = [".venv/bin/python", "-u", "main.py"]
+build = ["bash", "replit-bots.sh", "build"]
+run = ["bash", "replit-bots.sh"]
 ignorePorts = true

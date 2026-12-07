@@ -59,10 +59,19 @@ For support, use the GitHub discussions tab, or join the support chat on telegra
 
 ## Replit deployment
 
-Import the `codex/replit-production` branch into a dedicated Replit project and
-publish it as a Reserved VM background worker. Use the build and run commands
-from `.replit`. Set `API_ID`, `API_HASH`, `SESSION`, and `AUTHS` in Publishing
-Secrets. Stop the previous instance before publishing with the same Telegram
-session. Check the production logs for `Client started` after deployment.
+Import the `codex/replit-production` branch into one Replit project. Publish it
+as a Reserved VM background worker with the commands from `.replit`. The
+build pins [Khoji's separate GitHub repo](https://github.com/sapient369/unbox-bot/tree/a7e05f60e01b241b2cd6da3f5cb8bfde044b7860)
+and the run command supervises both bot processes.
 
-Khoji is deployed separately from [unbox-bot](https://github.com/sapient369/unbox-bot/tree/codex/replit-production#replit-deployment).
+Set `API_ID`, `API_HASH`, `SESSION`, and `AUTHS` for GetRestrictedMessages. Set
+`KHOJI_BOT_TOKEN`, `KHOJI_DURABLE_DATABASE_URL`, and
+`KHOJI_DURABLE_DATABASE_TOKEN` for Khoji. Set `KHOJI_YOINKU_API_KEY` if using the
+existing YouTube fallback. Use Replit Publishing Secrets for these values.
+
+> [!IMPORTANT]
+> Khoji keeps its stats and Telegram file cache in the Cloudflare Durable
+> Object. When moving to another Replit account, reuse that Cloudflare URL
+> and token in Publishing Secrets. Stop both old pollers before starting this
+> deployment. Confirm `Client started` and `Khoji connected to Telegram` appear
+> in the production logs, and compare Khoji's startup stats.

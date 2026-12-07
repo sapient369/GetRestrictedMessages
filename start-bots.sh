@@ -1,6 +1,7 @@
 #!/bin/bash
 set -u
 umask 077
+app_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 export BOT_READY_DIRECTORY=/tmp/telegram-bot-status
 mkdir -p "$BOT_READY_DIRECTORY" /tmp/khoji || exit 1
@@ -11,7 +12,7 @@ run_restricted() (
     unset KHOJI_YOINKU_API_KEY KHOJI_SUPABASE_URL KHOJI_SUPABASE_KEY
     unset KHOJI_DURABLE_DATABASE_URL KHOJI_DURABLE_DATABASE_TOKEN
     unset KHOJI_POSTGRES_URL KHOJI_POSTGRES_DATABASE_URL
-    exec python -u /app/main.py
+    exec python -u "$app_dir/main.py"
 )
 
 run_khoji() (
@@ -19,7 +20,7 @@ run_khoji() (
     cd /tmp/khoji || exit 1
     while true; do
         rm -f "$BOT_READY_DIRECTORY/khoji"
-        python -u /app/khoji_runner.py &
+        python -u "$app_dir/khoji_runner.py" &
         child=$!
         trap 'kill -TERM "$child" 2>/dev/null; wait "$child"; exit 0' TERM INT
         wait "$child"
