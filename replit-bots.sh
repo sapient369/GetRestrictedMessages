@@ -32,4 +32,21 @@ fi
 
 export KHOJI_SOURCE_DIR="$source_dir"
 export PATH="$venv/bin:$PATH"
+
+if [[ ${REPLIT_START_BOTS:-0} != 1 ]]; then
+    DURABLE_DATABASE_URL="$KHOJI_DURABLE_DATABASE_URL" \
+        DURABLE_DATABASE_TOKEN="$KHOJI_DURABLE_DATABASE_TOKEN" \
+        PYTHONPATH="$source_dir" python -c '
+from services.database import init_db, get_stats
+init_db()
+stats = get_stats()
+print("Cloudflare database verified: {total_users} users, {total_downloads} downloads".format(**stats))
+'
+    ffmpeg -version > /dev/null
+    ffprobe -version > /dev/null
+    node --version
+    printf '%s\n' 'Replit preflight complete. Telegram polling is paused.'
+    exec sleep infinity
+fi
+
 exec bash "$app_dir/start-bots.sh"
