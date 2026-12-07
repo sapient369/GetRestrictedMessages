@@ -61,7 +61,7 @@ For support, use the GitHub discussions tab, or join the support chat on telegra
 
 GetRestrictedMessages and Khoji run as two processes on one Replit Reserved VM.
 Import the `codex/replit-production` branch of this repo. The build script
-fetches the pinned commit from [Khoji's separate GitHub repo](https://github.com/sapient369/unbox-bot/tree/6810d57d738adb604daf688074ede970ea0be589).
+fetches the pinned commit from [Khoji's separate GitHub repo](https://github.com/sapient369/unbox-bot/tree/736786a36628a1c75ae51142287b256a9e32ec37).
 
 > [!IMPORTANT]
 > **Keep the existing Cloudflare `khoji-database-gateway` Worker and its Durable
