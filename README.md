@@ -59,20 +59,82 @@ For support, use the GitHub discussions tab, or join the support chat on telegra
 
 ## Replit deployment
 
-Import the `codex/replit-production` branch into one Replit project. Publish it
-as a Reserved VM background worker with the commands from `.replit`. The
-build pins [Khoji's separate GitHub repo](https://github.com/sapient369/unbox-bot/tree/6810d57d738adb604daf688074ede970ea0be589)
-and the run command supervises both bot processes.
-
-Set `API_ID`, `API_HASH`, `SESSION`, and `AUTHS` for GetRestrictedMessages. Set
-`KHOJI_BOT_TOKEN`, `KHOJI_DURABLE_DATABASE_URL`, and
-`KHOJI_DURABLE_DATABASE_TOKEN` for Khoji. Set `KHOJI_YOINKU_API_KEY` if using the
-existing YouTube fallback. Use Replit Publishing Secrets for these values.
+GetRestrictedMessages and Khoji run as two processes on one Replit Reserved VM.
+Import the `codex/replit-production` branch of this repo. The build script
+fetches the pinned commit from [Khoji's separate GitHub repo](https://github.com/sapient369/unbox-bot/tree/6810d57d738adb604daf688074ede970ea0be589).
 
 > [!IMPORTANT]
-> Khoji keeps its stats and Telegram file cache in the Cloudflare Durable
-> Object. When moving to another Replit account, reuse that Cloudflare URL
-> and token in Publishing Secrets. First publish with Telegram polling paused.
-> After verifying Cloudflare connectivity and stopping both old pollers,
-> set `REPLIT_START_BOTS=1` in Publishing Secrets and republish. Confirm `Client started` and `Khoji connected to Telegram` appear
-> in the production logs, and compare Khoji's startup stats.
+> **Keep the existing Cloudflare `khoji-database-gateway` Worker and its Durable
+> Object.** The new Replit account connects to the same database, which already
+> holds Khoji's stats and Telegram file IDs. Cache entries expire 90 days after
+> they are saved, including across Replit redeploys. The move requires no export
+> or import of the database.
+
+### Prepare the new Replit account
+
+1. Import `sapient369/GetRestrictedMessages` from GitHub. If the import opens on
+   the default branch, switch to `codex/replit-production` in Replit's Git pane.
+   In a fresh import, the Shell commands below also work.
+
+   ```sh
+   git fetch origin refs/heads/codex/replit-production:refs/remotes/origin/codex/replit-production
+   git switch --track origin/codex/replit-production
+   ```
+
+2. Open **Tools → Publishing**. Choose **Reserved VM**, **Background worker**,
+   and **0.5 vCPU / 2 GiB RAM**. At first publish, select **Europe (EU)**
+   (`europe-west1`) to match the current app. Confirm the machine and region
+   on the Publishing overview. [Replit deployment types](https://docs.replit.com/features/publishing/deployment-types) · [Publishing geography](https://docs.replit.com/features/security/geography)
+
+   | Setting | Value |
+   | --- | --- |
+   | Build command | `bash replit-bots.sh build` |
+   | Run command | `bash replit-bots.sh` |
+   | Ports | Background worker with no exposed port |
+
+   The repository's `.replit` supplies these commands. `replit.nix` supplies
+   Python, uv, Git, FFmpeg, and Node.js.
+
+3. Under **Production app secrets**, copy the values from the current setup.
+   Keep credential values in the Replit secret fields or your password manager.
+
+   | Publishing secret | Value to use |
+   | --- | --- |
+   | `API_ID`, `API_HASH` | Existing Telegram API credentials for GetRestrictedMessages |
+   | `SESSION` | Existing Telethon session string |
+   | `AUTHS` | Existing space-separated list of allowed Telegram user IDs |
+   | `KHOJI_BOT_TOKEN` | Existing Khoji BotFather token |
+   | `KHOJI_DURABLE_DATABASE_URL` | Same HTTPS base URL of the Cloudflare Worker |
+   | `KHOJI_DURABLE_DATABASE_TOKEN` | Same Cloudflare gateway bearer token |
+   | `KHOJI_YOINKU_API_KEY` | Existing Yoinku key for Instagram and YouTube fallback, if configured |
+   | `REPLIT_START_BOTS` | `0` for preflight, then `1` at cutover |
+
+   If the current app uses `KHOJI_ADMIN_ID`, `KHOJI_RAPIDAPI_KEY`, or
+   `KHOJI_RAPIDAPI_FALLBACK_KEY`, copy those too.
+
+4. Publish with `REPLIT_START_BOTS=0` while the old app still serves both bots.
+   In **Publishing → Logs**, look for `Cloudflare database verified` and
+   `Replit preflight complete. Telegram polling is paused.` Compare the reported
+   totals with Khoji's current stats. The old app may still add downloads.
+
+### Switch production and verify
+
+1. In the old account, open **Publishing → Adjust settings → Pause**. Wait until
+   the old app is paused. Each Telegram session or bot token should have only one
+   active client, including any workspace runs.
+2. In the new account, set `REPLIT_START_BOTS=1` in **Production app secrets**
+   and click **Republish**.
+3. In the new release's logs, confirm `Client started as`,
+   `Khoji connected to Telegram`, and `Khoji durable stats at startup`. Check
+   that the user and download totals match the existing database.
+4. Send a fresh Telegram video link to Saved Messages and a public Instagram
+   Reel to Khoji. Verify both return a video. Send the same Reel again in the
+   same chat and check for `Khoji media sent from the Telegram file cache`.
+
+### Roll back if needed
+
+Pause the new app and confirm it has stopped before resuming the old app. Both
+apps connect to the same Cloudflare state, so the old app will pick up any stats
+and cache entries written by the new app. Replit continues billing a paused
+deployment. Once the move is verified and the old deployment is no longer
+needed for rollback, unpublish it from the old Replit account to end its VM billing.
